@@ -1,0 +1,6 @@
+#version 330 compatibility
+/* RENDERTARGETS: 3 */
+#define DIMENSION_NETHER
+#define GBUF_MODE_GLINT
+#define STAGE_FRAGMENT
+#include "/program/gbuffers_opaque.glsl"
