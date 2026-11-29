@@ -48,6 +48,9 @@ uniform int heldItemId;
 uniform int heldItemId2;
 uniform int heldBlockLightValue;
 uniform int heldBlockLightValue2;
+uniform int entityId;
+uniform int blockEntityId;
+uniform vec4 entityColor;
 
 #ifdef IS_IRIS
 uniform vec3 endFlashPosition;
@@ -78,6 +81,11 @@ void main() {
     int blockId = 0;
 #ifdef TRANS_MODE_WATER
     blockId = int(floor(mc_Entity.x + 0.5));
+#endif
+#ifdef TRANS_MODE_BLOCK
+    if (blockEntityId >= 10000 && blockEntityId < 65535) {
+        blockId = blockEntityId;
+    }
 #endif
     vBlockId = blockId;
 
@@ -180,14 +188,20 @@ void main() {
     coloredBlockIrr = vec3(1.00, 0.62, 0.28) * (pow(vLmCoord.x, 2.3) * 1.15 * COLORED_LIGHT_INTENSITY);
 #endif
 
-    // Dual-hand colored light on translucent surfaces
-#ifdef DYNAMIC_HANDLIGHT
-    vec3 hMain = getHeldItemColoredLight(heldItemId, heldBlockLightValue, frameTimeCounter);
-    vec3 hOff  = getHeldItemColoredLight(heldItemId2, heldBlockLightValue2, frameTimeCounter);
-    float playerDist2 = dot(vFeetPlayerPos, vFeetPlayerPos);
-    if (playerDist2 < 225.0) {
-        float hAtt = (1.0 / (1.0 + 0.22 * playerDist2)) * (1.0 - smoothstep(10.0, 15.0, sqrt(playerDist2)));
-        coloredBlockIrr += (hMain + hOff) * hAtt * 1.45;
+    // Dual-hand colored light on world translucent surfaces (never self-blasting hand or player)
+#if defined DYNAMIC_HANDLIGHT && !defined TRANS_MODE_HAND_WATER
+    bool isPlayerEntity = false;
+#ifdef TRANS_MODE_ENTITIES
+    isPlayerEntity = (entityId == 30200);
+#endif
+    if (!isPlayerEntity) {
+        vec3 hMain = getHeldItemColoredLight(heldItemId, heldBlockLightValue, frameTimeCounter);
+        vec3 hOff  = getHeldItemColoredLight(heldItemId2, heldBlockLightValue2, frameTimeCounter);
+        float playerDist2 = dot(vFeetPlayerPos, vFeetPlayerPos);
+        if (playerDist2 < 225.0) {
+            float hAtt = (1.0 / (2.2 + 0.32 * playerDist2)) * (1.0 - smoothstep(10.5, 15.5, sqrt(playerDist2)));
+            coloredBlockIrr += (hMain + hOff) * hAtt * 0.85;
+        }
     }
 #endif
 
@@ -301,9 +315,15 @@ void main() {
 #endif
 
     // ========================================================================
-    // PATH B: Stained Glass, Portals, Ice, Slime/Honey, Particles & Weather
+    // PATH B: Stained Glass, Portals, Ice, Translucent Entities/Items, Particles & Weather
     // ========================================================================
-    vec3 albedoLin = srgbToLinear(rawTex.rgb * vColor.rgb);
+    vec3 baseSrgb = rawTex.rgb * vColor.rgb;
+#ifdef TRANS_MODE_ENTITIES
+    if (entityColor.a > 0.001) {
+        baseSrgb = mix(baseSrgb, entityColor.rgb, clamp(entityColor.a, 0.0, 1.0));
+    }
+#endif
+    vec3 albedoLin = srgbToLinear(saturate3(baseSrgb));
     vec3 worldN = safeNormalize(vWorldNormal);
 
     // Weather (Rain / Snow) subtle translucent streak lighting
@@ -326,27 +346,76 @@ void main() {
     return;
 #endif
 
-    // Stained Glass, Portals, Ice, Slime/Honey & Translucent Entities/Hand
+    // Block / Radiant-Mob Emissive (never applies to player or items!)
     vec3 emitHue;
     float emitStr;
     vec3 portalGlow = vec3(0.0);
-    if (getBlockEmitterData(vBlockId, worldPos, frameTimeCounter, emitHue, emitStr)) {
+    if (vBlockId >= 10101 && getBlockEmitterData(vBlockId, worldPos, frameTimeCounter, emitHue, emitStr)) {
         portalGlow = mix(albedoLin, emitHue, 0.45) * (emitStr * 2.85 * EMISSIVE_BRIGHTNESS);
     }
+#ifdef TRANS_MODE_ENTITIES
+    vec3 entHue;
+    float entStr;
+    if (entityId >= 30101 && entityId <= 30107 && getEntityEmitterData(entityId, entHue, entStr)) {
+        if (entityId == 30106) {
+            float sculkSpot = smoothstep(0.08, 0.26, albedoLin.b + albedoLin.g * 0.5 - albedoLin.r * 1.2);
+            portalGlow += entHue * (sculkSpot * entStr * 1.9 * EMISSIVE_BRIGHTNESS);
+        } else if (entityId == 30107) {
+            float eyeSpot = smoothstep(0.18, 0.48, albedoLin.r - albedoLin.b * 1.4);
+            portalGlow += entHue * (eyeSpot * entStr * 2.8 * EMISSIVE_BRIGHTNESS);
+        } else {
+            portalGlow += mix(albedoLin, entHue, 0.45) * (entStr * 2.10 * EMISSIVE_BRIGHTNESS);
+        }
+    }
+#endif
 
     vec3 shadowRGB = vec3(1.0);
+    float caveSkyGate = 1.0;
+#ifdef DIMENSION_OVERWORLD
+    caveSkyGate = smoothstep(0.02, 0.25, vLmCoord.y);
+#endif
 #ifndef DIMENSION_NETHER
-    shadowRGB = computeCelestialShadow(
-        shadowtex0, shadowtex1, shadowcolor0,
-        vFeetPlayerPos, worldN, worldShadowLightDir,
-        shadowModelView, shadowProjection, dither, 0.35
+#ifdef TRANS_MODE_HAND_WATER
+    shadowRGB = vec3(caveSkyGate);
+#else
+    if (caveSkyGate > 0.001) {
+        shadowRGB = computeCelestialShadow(
+            shadowtex0, shadowtex1, shadowcolor0,
+            vFeetPlayerPos, worldN, worldShadowLightDir,
+            shadowModelView, shadowProjection, dither, 0.0
+        ) * caveSkyGate;
+    } else {
+        shadowRGB = vec3(0.0);
+    }
+#endif
+#endif
+
+#ifdef DIMENSION_NETHER
+    vec3 ambientIrr = mix(vanillaFogLin * 0.58 + vec3(0.040, 0.014, 0.008), vec3(0.085, 0.032, 0.020), worldN.y * 0.5 + 0.5);
+#elif defined DIMENSION_END
+    vec3 ambientIrr = vec3(0.050, 0.036, 0.078) * (0.75 + 0.25 * worldN.y) + directLightCol * flashAmt * 0.28;
+#else
+    float skyFactor = pow(vLmCoord.y, 1.85);
+    float hemiUp = clamp(worldN.y * 0.45 + 0.55, 0.0, 1.0);
+    vec3 skyIrradiance = mix(skyHorizonCol * 0.55, skyZenithCol * 1.20, hemiUp);
+    vec3 groundBounce = (directLightCol * 0.07 + skyHorizonCol * 0.22) * clamp(-worldN.y * 0.5 + 0.5, 0.0, 1.0);
+    vec3 ambientIrr = (skyIrradiance + groundBounce) * skyFactor + vec3(CAVE_MIN_BRIGHTNESS);
+#endif
+
+    float transSmooth = clamp(0.08 + luma(albedoLin) * 0.14, 0.05, 0.26);
+    vec3 directLit = vec3(0.0);
+#ifndef DIMENSION_NETHER
+    directLit = evaluatePBRDirect(
+        albedoLin, worldN, worldViewDir, worldShadowLightDir,
+        directLightCol * shadowRGB * PI,
+        transSmooth, 0.04, 0.0, true
     );
 #endif
 
-    float NdotL = max(dot(worldN, worldShadowLightDir) * 0.65 + 0.35, 0.0);
-    vec3 skyIrr = mix(skyHorizonCol * 0.55, skyZenithCol * 1.15, worldN.y * 0.5 + 0.5) * pow(vLmCoord.y, 1.75);
-    vec3 litTrans = albedoLin * (directLightCol * shadowRGB * NdotL * 0.55 + skyIrr + coloredBlockIrr + vec3(CAVE_MIN_BRIGHTNESS)) * vertAO
-                  + portalGlow;
+    float voxDirW = max(dot(worldN, voxelLightDir), 0.0) * 0.58 + 0.42;
+    vec3 voxelLit = albedoLin * coloredBlockIrr * voxDirW;
+
+    vec3 litTrans = (directLit + albedoLin * ambientIrr + voxelLit) * vertAO + portalGlow;
 
     // Crisp Glass / Ice Fresnel Reflection + Specular Highlight!
     bool isReflectiveGlass = (vBlockId >= 10201 && vBlockId <= 10220);
@@ -377,6 +446,9 @@ void main() {
     }
 
     gl_FragData[0] = vec4(sanitizeHDR(litTrans), alpha);
+#if defined TRANS_MODE_ENTITIES || defined TRANS_MODE_BLOCK
+    gl_FragData[1] = vec4(0.0, 0.0, 0.0, (alpha >= 0.90) ? 1.0 : 0.0);
+#endif
 }
 
 #endif // STAGE_FRAGMENT
