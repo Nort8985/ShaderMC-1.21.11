@@ -19,6 +19,8 @@ const int GMAT_EMISSIVE  = 11;
 const int GMAT_HAND      = 12;
 const int GMAT_WATER     = 13;
 const int GMAT_GLASS     = 14;
+const int GMAT_PLAYER    = 16;
+const int GMAT_PRELIT    = 31;
 
 float packGMat(int gmat) {
     return float(clamp(gmat, 0, 31)) / 31.0;

@@ -30,6 +30,8 @@ OPAQUE_GBUFFERS = [
 
 TRANSLUCENT_GBUFFERS = [
     ("gbuffers_water", "TRANS_MODE_WATER", "0"),
+    ("gbuffers_entities_translucent", "TRANS_MODE_ENTITIES", "0,2"),
+    ("gbuffers_block_translucent", "TRANS_MODE_BLOCK", "0,2"),
     ("gbuffers_particles", "TRANS_MODE_PARTICLES", "0"),
     ("gbuffers_weather", "TRANS_MODE_WEATHER", "0"),
     ("gbuffers_hand_water", "TRANS_MODE_HAND_WATER", "0"),

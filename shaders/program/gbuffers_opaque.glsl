@@ -140,7 +140,7 @@ void main() {
 #ifdef GBUF_MODE_GLINT
     vec4 glintTex = texture2D(gtexture, vTexCoord) * vColor;
     if (glintTex.a < 0.01) discard;
-    vec3 glintGlow = srgbToLinear(glintTex.rgb) * (glintTex.a * 1.45 * EMISSIVE_BRIGHTNESS);
+    vec3 glintGlow = srgbToLinear(glintTex.rgb) * (glintTex.a * 0.38 * EMISSIVE_BRIGHTNESS);
     gl_FragData[0] = vec4(glintGlow, 0.0);
     return;
 #endif
@@ -213,6 +213,11 @@ void main() {
 #endif
 
     int gmat = mapBlockIdToGMat(vBlockId, isHandPass);
+#ifdef GBUF_MODE_ENTITIES
+    if (entityId == 30200) {
+        gmat = GMAT_PLAYER;
+    }
+#endif
     vec3 albedoLinear = srgbToLinear(tex.rgb);
 
     // Default Integrated PBR properties
@@ -294,15 +299,6 @@ void main() {
             ? smoothstep(0.18, 0.55, max(albedoLinear.r, max(albedoLinear.g, albedoLinear.b)))
             : smoothstep(0.05, 0.38, texLum);
         emissiveHDR += mix(albedoLinear, entHue, 0.35) * (mask * entStr * 2.25 * EMISSIVE_BRIGHTNESS);
-    }
-#endif
-
-#ifdef GBUF_MODE_HAND
-    int activeHandItem = currentRenderedItemId > 0 ? currentRenderedItemId : heldItemId;
-    vec3 heldGlow = getHeldItemColoredLight(activeHandItem, 0, frameTimeCounter);
-    if (dot(heldGlow, heldGlow) > 1e-4) {
-        float brightPart = smoothstep(0.14, 0.52, max(albedoLinear.r, max(albedoLinear.g, albedoLinear.b)));
-        emissiveHDR += mix(albedoLinear, heldGlow, 0.40) * (brightPart * 2.15 * EMISSIVE_BRIGHTNESS);
     }
 #endif
 

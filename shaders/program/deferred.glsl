@@ -183,6 +183,12 @@ void main() {
     vec4 gEmitSSS = texelFetch(colortex3, pix, 0);
 
     int gmat = unpackGMat(gLightMat.w);
+    if (gmat == GMAT_PRELIT) {
+        vec3 prelitHDR = sanitizeHDR(gAlbedo.rgb);
+        gl_FragData[0] = vec4(prelitHDR, 1.0);
+        gl_FragData[1] = vec4(prelitHDR, 1.0);
+        return;
+    }
     bool isHand = (gmat == GMAT_HAND);
 
     vec3 viewPos = screenToViewPos(vUV, depth, isHand, gbufferProjectionInverse, jitterNDC);
@@ -339,42 +345,44 @@ void main() {
 
     // --- 8. Dual-Hand Player Colored Dynamic Lighting -----------------------
 #ifdef DYNAMIC_HANDLIGHT
-    vec3 handMainCol = getHeldItemColoredLight(heldItemId, heldBlockLightValue, frameTimeCounter);
-    vec3 handOffCol  = getHeldItemColoredLight(heldItemId2, heldBlockLightValue2, frameTimeCounter);
+    if (!isHand && gmat != GMAT_PLAYER) {
+        vec3 handMainCol = getHeldItemColoredLight(heldItemId, heldBlockLightValue, frameTimeCounter);
+        vec3 handOffCol  = getHeldItemColoredLight(heldItemId2, heldBlockLightValue2, frameTimeCounter);
 
-    vec3 camRight = safeNormalize(gbufferModelViewInverse[0].xyz);
-    vec3 camFwd   = safeNormalize(-gbufferModelViewInverse[2].xyz);
-    vec3 eyeHead  = gbufferModelViewInverse[3].xyz;
+        vec3 camRight = safeNormalize(gbufferModelViewInverse[0].xyz);
+        vec3 camFwd   = safeNormalize(-gbufferModelViewInverse[2].xyz);
+        vec3 eyeHead  = gbufferModelViewInverse[3].xyz;
 
-    if (dot(handMainCol, handMainCol) > 1e-5) {
-        vec3 mainOrigin = eyeHead + camRight * 0.32 + camFwd * 0.25 - vec3(0.0, 0.20, 0.0);
-        vec3 toMain = mainOrigin - feetPlayerPos;
-        float d2 = dot(toMain, toMain);
-        float d = sqrt(max(d2, 1e-4));
-        if (d < 16.0) {
-            vec3 Lh = isHand ? safeNormalize(worldNormal + worldViewDir) : (toMain / d);
-            float atten = (1.0 / (1.0 + 0.22 * d2)) * (1.0 - smoothstep(11.0, 16.0, d));
-            totalHDR += evaluatePBRDirect(
-                albedo, worldNormal, worldViewDir, Lh,
-                handMainCol * (atten * 2.25 * PI),
-                smoothness, f0Code, sssAmount * 0.5, enableColSpec && !isHand
-            );
+        if (dot(handMainCol, handMainCol) > 1e-5) {
+            vec3 mainOrigin = eyeHead + camRight * 0.32 + camFwd * 0.25 - vec3(0.0, 0.20, 0.0);
+            vec3 toMain = mainOrigin - feetPlayerPos;
+            float d2 = dot(toMain, toMain);
+            float d = sqrt(max(d2, 1e-4));
+            if (d < 15.5) {
+                vec3 Lh = toMain / d;
+                float atten = (1.0 / (2.2 + 0.32 * d2)) * (1.0 - smoothstep(10.5, 15.5, d));
+                totalHDR += evaluatePBRDirect(
+                    albedo, worldNormal, worldViewDir, Lh,
+                    handMainCol * (atten * 1.15 * PI),
+                    smoothness, f0Code, sssAmount * 0.5, enableColSpec
+                );
+            }
         }
-    }
 
-    if (dot(handOffCol, handOffCol) > 1e-5) {
-        vec3 offOrigin = eyeHead - camRight * 0.32 + camFwd * 0.25 - vec3(0.0, 0.20, 0.0);
-        vec3 toOff = offOrigin - feetPlayerPos;
-        float d2 = dot(toOff, toOff);
-        float d = sqrt(max(d2, 1e-4));
-        if (d < 16.0) {
-            vec3 Lh = isHand ? safeNormalize(worldNormal + worldViewDir) : (toOff / d);
-            float atten = (1.0 / (1.0 + 0.22 * d2)) * (1.0 - smoothstep(11.0, 16.0, d));
-            totalHDR += evaluatePBRDirect(
-                albedo, worldNormal, worldViewDir, Lh,
-                handOffCol * (atten * 2.25 * PI),
-                smoothness, f0Code, sssAmount * 0.5, enableColSpec && !isHand
-            );
+        if (dot(handOffCol, handOffCol) > 1e-5) {
+            vec3 offOrigin = eyeHead - camRight * 0.32 + camFwd * 0.25 - vec3(0.0, 0.20, 0.0);
+            vec3 toOff = offOrigin - feetPlayerPos;
+            float d2 = dot(toOff, toOff);
+            float d = sqrt(max(d2, 1e-4));
+            if (d < 15.5) {
+                vec3 Lh = toOff / d;
+                float atten = (1.0 / (2.2 + 0.32 * d2)) * (1.0 - smoothstep(10.5, 15.5, d));
+                totalHDR += evaluatePBRDirect(
+                    albedo, worldNormal, worldViewDir, Lh,
+                    handOffCol * (atten * 1.15 * PI),
+                    smoothness, f0Code, sssAmount * 0.5, enableColSpec
+                );
+            }
         }
     }
 #endif
