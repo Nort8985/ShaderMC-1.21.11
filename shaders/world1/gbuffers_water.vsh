@@ -1,0 +1,5 @@
+#version 330 compatibility
+#define DIMENSION_END
+#define TRANS_MODE_WATER
+#define STAGE_VERTEX
+#include "/program/gbuffers_translucent.glsl"
