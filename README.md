@@ -4,6 +4,8 @@
 
 ## Версия 4.0
 
+**Релиз:** [Solas Shader V4.0](https://github.com/Nort8985/ShaderMC-1.21.11/releases/tag/v4.0) — прямая ссылка на архив: [Solas Shader V4.0.zip](../../raw/main/Solas%20Shader%20V4.0.zip)
+
 - Пак переименован: **V3.9 → V4.0** (`Solas Shader V4.0.zip`).
 - В меню шейдера версия теперь подписана: **Solas Shader v4.0** (все языки).
 - Содержимое — с полным свечением всех руд из предыдущего обновления.
